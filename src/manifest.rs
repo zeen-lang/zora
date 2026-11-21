@@ -63,6 +63,8 @@ pub struct Build {
     pub link: Option<Vec<String>>,
     #[serde(rename = "link-dir")]
     pub link_dir: Option<Vec<String>>,
+    #[serde(rename = "codegen-units")]
+    pub codegen_units: Option<CodegenUnits>,
 
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub os: BTreeMap<String, BuildOverride>,
@@ -83,6 +85,24 @@ pub struct BuildOverride {
     pub link: Option<Vec<String>>,
     #[serde(rename = "link-dir")]
     pub link_dir: Option<Vec<String>>,
+    #[serde(rename = "codegen-units")]
+    pub codegen_units: Option<CodegenUnits>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CodegenUnits {
+    Count(u32),
+    Named(String),
+}
+
+impl Display for CodegenUnits {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Count(count) => write!(formatter, "{count}"),
+            Self::Named(name) => write!(formatter, "{name}"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -91,6 +111,7 @@ pub struct ResolvedBuild {
     pub flags: Vec<String>,
     pub link: Vec<String>,
     pub link_dir: Vec<String>,
+    pub codegen_units: Option<CodegenUnits>,
 }
 
 impl Build {
@@ -120,6 +141,7 @@ impl Build {
             flags: self.flags.clone().unwrap_or_default(),
             link: self.link.clone().unwrap_or_default(),
             link_dir: self.link_dir.clone().unwrap_or_default(),
+            codegen_units: self.codegen_units.clone(),
         }
     }
 
@@ -140,6 +162,7 @@ impl BuildOverride {
             flags: self.flags.clone().unwrap_or_default(),
             link: self.link.clone().unwrap_or_default(),
             link_dir: self.link_dir.clone().unwrap_or_default(),
+            codegen_units: self.codegen_units.clone(),
         }
     }
 }

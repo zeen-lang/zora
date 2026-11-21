@@ -442,6 +442,7 @@ mod tests {
             flags: None,
             link: Some(link.iter().map(|value| (*value).to_owned()).collect()),
             link_dir: Some(link_dir.iter().map(|value| (*value).to_owned()).collect()),
+            codegen_units: None,
             os: BTreeMap::new(),
             arch: BTreeMap::new(),
             env: BTreeMap::new(),
@@ -545,6 +546,7 @@ mod tests {
                 flags: None,
                 link: Some(vec!["m".to_owned(), "pthread".to_owned()]),
                 link_dir: None,
+                codegen_units: None,
             },
         );
 

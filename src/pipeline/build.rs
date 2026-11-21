@@ -59,7 +59,7 @@ pub fn cmd_build(args: cli::BuildArgs, manifest: &Manifest, root: &Path) -> Opti
     // output file name and flags
     let target = Target::resolve(args.target.as_deref());
 
-    let (output_name, compiler_flags) = match manifest.build.as_ref() {
+    let (output_name, mut compiler_flags, codegen_units) = match manifest.build.as_ref() {
         Some(build) => {
             let selected = build.select(&target);
 
@@ -68,10 +68,16 @@ pub fn cmd_build(args: cli::BuildArgs, manifest: &Manifest, root: &Path) -> Opti
                     .output
                     .unwrap_or_else(|| default_output_name(manifest)),
                 selected.flags,
+                selected.codegen_units,
             )
         }
-        None => (default_output_name(manifest), Vec::new()),
+        None => (default_output_name(manifest), Vec::new(), None),
     };
+
+    if let Some(units) = codegen_units {
+        compiler_flags.push("--codegen-units".to_owned());
+        compiler_flags.push(units.to_string());
+    }
     let windows_target = target.is_windows();
 
     let output_path = output_dir.join(match manifest.package.r#type {

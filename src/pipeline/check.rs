@@ -104,6 +104,7 @@ pub fn cmd_check(manifest: &Manifest, root: &Path, avoid_execution: bool, all: b
         }
 
         validate_flags(build_section.flags.as_deref());
+        validate_codegen_units(build_section.codegen_units.as_ref());
 
         for over in build_section.overrides() {
             if let Some(ref output) = over.output
@@ -115,6 +116,7 @@ pub fn cmd_check(manifest: &Manifest, root: &Path, avoid_execution: bool, all: b
             }
 
             validate_flags(over.flags.as_deref());
+            validate_codegen_units(over.codegen_units.as_ref());
         }
     }
 
@@ -354,6 +356,18 @@ fn validate_flags(flags: Option<&[String]>) {
             cli::exit_with_error(format!("Field `[build].flags` doesn't have '{}'", flag));
         }
     });
+}
+
+fn validate_codegen_units(units: Option<&manifest::CodegenUnits>) {
+    match units {
+        Some(manifest::CodegenUnits::Count(0)) => cli::exit_with_error(
+            "Field `[build].codegen-units` should be a positive integer or `auto`",
+        ),
+        Some(manifest::CodegenUnits::Named(name)) if name != "auto" => cli::exit_with_error(
+            "Field `[build].codegen-units` should be a positive integer or `auto`",
+        ),
+        _ => {}
+    }
 }
 
 #[cfg(test)]
