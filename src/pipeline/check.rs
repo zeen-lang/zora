@@ -1,7 +1,7 @@
 use std::{
-    collections::BTreeMap,
     fs,
-    path::{Component, Path, PathBuf},
+    path::{Path, PathBuf},
+    process::Stdio,
 };
 
 use crate::{
@@ -13,59 +13,10 @@ use crate::{
 
 use super::{
     AVAILABLE_BUILD_FLAGS, SOURCE_DIRECTORY, TYPE_BIN_ENTRY, TYPE_LIB_ENTRY, apply_pkg_args,
-    compiler_command, ensure_lockfile, valid_output_name, validate_lockfile_or_exit,
+    compiler_command, ensure_lockfile, parallel_map, valid_output_name, validate_lockfile_or_exit,
 };
 
 const CHECK_ALL_ENTRY: &str = ".zora-check-all.zn";
-
-const MODULE_KEYWORDS: &[&str] = &[
-    "if",
-    "else",
-    "while",
-    "for",
-    "break",
-    "continue",
-    "let",
-    "const",
-    "comptime",
-    "switch",
-    "return",
-    "pub",
-    "fn",
-    "extern",
-    "include",
-    "link",
-    "use",
-    "struct",
-    "enum",
-    "alias",
-    "interface",
-    "implement",
-    "builtin",
-    "type",
-    "typeof",
-    "true",
-    "false",
-    "nullptr",
-    "self",
-    "Self",
-    "i8",
-    "i16",
-    "i32",
-    "i64",
-    "isize",
-    "u8",
-    "u16",
-    "u32",
-    "u64",
-    "usize",
-    "f32",
-    "f64",
-    "bool",
-    "char",
-    "void",
-    "never",
-];
 
 pub fn cmd_check(manifest: &Manifest, root: &Path, avoid_execution: bool, all: bool) -> Lockfile {
     // Lockfile and Zeen version checks
@@ -164,82 +115,43 @@ pub fn cmd_check(manifest: &Manifest, root: &Path, avoid_execution: bool, all: b
 }
 
 fn check_all_modules(root: &Path, src_dir: &Path, entry_file: &str, lockfile: &Lockfile) -> bool {
-    let entry_path = src_dir.join(CHECK_ALL_ENTRY);
+    let stale_entry = src_dir.join(CHECK_ALL_ENTRY);
 
-    let mut modules: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
-    let mut standalone: Vec<PathBuf> = Vec::new();
+    let _ = fs::remove_file(&stale_entry);
 
-    for file in source_files(src_dir) {
-        if file == entry_path {
-            continue;
-        }
+    let files: Vec<PathBuf> = source_files(src_dir)
+        .into_iter()
+        .filter(|file| file != &stale_entry)
+        .filter(|file| file.strip_prefix(src_dir).unwrap_or(file) != Path::new(entry_file))
+        .collect();
 
-        let relative = file.strip_prefix(src_dir).unwrap_or(&file);
-
-        if relative == Path::new(entry_file) {
-            continue;
-        }
-
-        match module_name(relative) {
-            Some(module) => modules.entry(module).or_default().push(file.clone()),
-            None => standalone.push(file.clone()),
-        }
+    if files.is_empty() {
+        return true;
     }
 
-    let mut imports: Vec<String> = Vec::new();
+    cli::println_info(
+        "Checking",
+        format!("{} file(s) of the project", files.len()),
+    );
 
-    for (module, files) in modules {
-        if files.len() == 1 {
-            imports.push(module);
-        } else {
-            standalone.extend(files);
-        }
-    }
+    let results = parallel_map(files, |file| {
+        let relative = file.strip_prefix(src_dir).unwrap_or(&file).to_path_buf();
+        let output = check_file(root, src_dir, lockfile, &relative, true);
 
-    if !imports.is_empty() && !check_generated_entry(root, src_dir, &entry_path, &imports, lockfile)
-    {
-        return false;
-    }
-
-    standalone.sort();
-    standalone.dedup();
-
-    for file in standalone {
-        let relative = file.strip_prefix(src_dir).unwrap_or(&file);
-
-        if !run_check(root, src_dir, lockfile, relative, true) {
-            return false;
-        }
-    }
-
-    true
-}
-
-fn check_generated_entry(
-    root: &Path,
-    src_dir: &Path,
-    entry: &Path,
-    modules: &[String],
-    lockfile: &Lockfile,
-) -> bool {
-    let mut contents = String::new();
-
-    for module in modules {
-        contents.push_str("use root.");
-        contents.push_str(module);
-        contents.push_str(";\n");
-    }
-
-    fs::write(entry, contents).unwrap_or_else(|err| {
-        cli::exit_with_error(format!(
-            "Unable to write `{}`: {err}",
-            entry.to_string_lossy()
-        ))
+        (relative, output)
     });
 
-    let success = run_check(root, src_dir, lockfile, entry, true);
+    let mut success = true;
 
-    let _ = fs::remove_file(entry);
+    for (relative, output) in results {
+        if !output.status.success() {
+            success = false;
+
+            cli::println_info("Failed", relative.to_string_lossy());
+        }
+
+        report_check_output(&output);
+    }
 
     success
 }
@@ -251,6 +163,20 @@ fn run_check(
     entry: &Path,
     emit_object: bool,
 ) -> bool {
+    let output = check_file(root, src_dir, lockfile, entry, emit_object);
+
+    report_check_output(&output);
+
+    output.status.success()
+}
+
+fn check_file(
+    root: &Path,
+    src_dir: &Path,
+    lockfile: &Lockfile,
+    entry: &Path,
+    emit_object: bool,
+) -> std::process::Output {
     let mut command = compiler_command(src_dir);
     apply_pkg_args(&mut command, lockfile, root);
 
@@ -260,15 +186,11 @@ fn run_check(
         command.arg("--emit").arg("OBJ");
     }
 
-    let output = command
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+    command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .output()
-        .unwrap_or_else(|err| cli::exit_with_error(format!("Check command error: {}", err)));
-
-    report_check_output(&output);
-
-    output.status.success()
+        .unwrap_or_else(|err| cli::exit_with_error(format!("Check command error: {}", err)))
 }
 
 fn report_check_output(output: &std::process::Output) {
@@ -320,32 +242,6 @@ fn collect_source_files(dir: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
-fn module_name(relative: &Path) -> Option<String> {
-    let mut parts: Vec<&str> = Vec::new();
-
-    for component in relative.components() {
-        let Component::Normal(part) = component else {
-            return None;
-        };
-
-        parts.push(part.to_str()?);
-    }
-
-    let stem = parts.last()?.strip_suffix(".zn")?;
-    let last = parts.last_mut()?;
-    *last = stem;
-
-    if *last == "index" {
-        parts.pop();
-    }
-
-    if parts.is_empty() || parts.iter().any(|part| MODULE_KEYWORDS.contains(part)) {
-        return None;
-    }
-
-    Some(parts.join("."))
-}
-
 fn validate_flags(flags: Option<&[String]>) {
     let Some(flags) = flags else {
         return;
@@ -367,42 +263,5 @@ fn validate_codegen_units(units: Option<&manifest::CodegenUnits>) {
             "Field `[build].codegen-units` should be a positive integer or `auto`",
         ),
         _ => {}
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn module_name_joins_nested_paths() {
-        assert_eq!(
-            module_name(Path::new("collections/list.zn")),
-            Some("collections.list".to_owned())
-        );
-    }
-
-    #[test]
-    fn module_name_uses_directory_for_index_file() {
-        assert_eq!(
-            module_name(Path::new("collections/index.zn")),
-            Some("collections".to_owned())
-        );
-    }
-
-    #[test]
-    fn module_name_rejects_keyword_segments() {
-        assert_eq!(module_name(Path::new("fn.zn")), None);
-        assert_eq!(module_name(Path::new("primitives/i8.zn")), None);
-    }
-
-    #[test]
-    fn module_name_rejects_root_index() {
-        assert_eq!(module_name(Path::new("index.zn")), None);
-    }
-
-    #[test]
-    fn module_name_rejects_non_source_files() {
-        assert_eq!(module_name(Path::new("README.md")), None);
     }
 }

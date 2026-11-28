@@ -53,6 +53,6 @@ fn main() {
         cli::Commands::Add(args) => pipeline::cmd_add(args, &manifest, &root),
         cli::Commands::Remove(args) => pipeline::cmd_remove(args, &manifest, &root),
         cli::Commands::Clean(args) => pipeline::cmd_clean(args, &root),
-        cli::Commands::Test => pipeline::cmd_test(&manifest, &root),
+        cli::Commands::Test(args) => pipeline::cmd_test(&manifest, &root, args.silent),
     }
 }

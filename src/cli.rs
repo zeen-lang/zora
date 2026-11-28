@@ -39,7 +39,7 @@ pub enum Commands {
     Run(RunArgs),
 
     /// Run project's test suite
-    Test,
+    Test(TestArgs),
 
     /// Add new dependency to the project
     Add(AddArgs),
@@ -130,6 +130,12 @@ pub struct CleanArgs {
     /// Clean cached dependencies in global database (usually `~/.zora`)
     #[arg(long)]
     pub global: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct TestArgs {
+    #[arg(long = "silent", help = "Print only failed tests and the summary")]
+    pub silent: bool,
 }
 
 /// `zora check` args

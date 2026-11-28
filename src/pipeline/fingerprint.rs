@@ -6,6 +6,7 @@ use crate::{cli, fsio, lockfile::LOCKFILE_CONFIG, manifest::MANIFEST_CONFIG};
 
 pub const FINGERPRINT_FILE: &str = ".zora-fingerprint";
 const FINGERPRINT_SCHEMA: &str = "zora-fingerprint-1";
+const TESTS_FINGERPRINT_SCHEMA: &str = "zora-tests-fingerprint-1";
 
 pub struct BuildInputs<'a> {
     pub compiler_version: &'a str,
@@ -33,14 +34,20 @@ pub fn compute(root: &Path, inputs: &BuildInputs<'_>) -> String {
 
     feed_file(&mut hasher, "manifest", &root.join(MANIFEST_CONFIG));
     feed_file(&mut hasher, "lockfile", &root.join(LOCKFILE_CONFIG));
+    feed_directory(&mut hasher, SOURCE_DIRECTORY, &root.join(SOURCE_DIRECTORY));
 
-    for (path, contents) in source_files(&root.join(SOURCE_DIRECTORY)) {
-        feed(
-            &mut hasher,
-            &format!("{SOURCE_DIRECTORY}/{path}"),
-            &contents,
-        );
-    }
+    hex::encode(hasher.finalize())
+}
+
+pub fn compute_tests(root: &Path, compiler_version: &str) -> String {
+    let mut hasher = Sha256::new();
+
+    feed(&mut hasher, "schema", TESTS_FINGERPRINT_SCHEMA.as_bytes());
+    feed(&mut hasher, "compiler", compiler_version.as_bytes());
+    feed_file(&mut hasher, "manifest", &root.join(MANIFEST_CONFIG));
+    feed_file(&mut hasher, "lockfile", &root.join(LOCKFILE_CONFIG));
+    feed_directory(&mut hasher, SOURCE_DIRECTORY, &root.join(SOURCE_DIRECTORY));
+    feed_directory(&mut hasher, "tests", &root.join("tests"));
 
     hex::encode(hasher.finalize())
 }
@@ -77,6 +84,12 @@ fn feed_file(hasher: &mut Sha256, label: &str, path: &Path) {
             "Unable to read `{}` for build fingerprint: {err}",
             path.to_string_lossy()
         )),
+    }
+}
+
+fn feed_directory(hasher: &mut Sha256, label: &str, directory: &Path) {
+    for (path, contents) in source_files(directory) {
+        feed(hasher, &format!("{label}/{path}"), &contents);
     }
 }
 

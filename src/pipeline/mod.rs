@@ -2,7 +2,7 @@ use std::{
     collections::HashSet,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{LazyLock, atomic::AtomicBool},
+    sync::{LazyLock, Mutex, atomic::AtomicBool},
 };
 
 use semver::{Version, VersionReq};
@@ -59,6 +59,46 @@ static NO_COLOR: AtomicBool = AtomicBool::new(false);
 
 pub fn disable_color() {
     NO_COLOR.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn available_parallelism() -> usize {
+    std::thread::available_parallelism().map_or(1, |count| count.get())
+}
+
+pub fn parallel_map<T, R>(items: Vec<T>, worker: impl Fn(T) -> R + Sync) -> Vec<R>
+where
+    T: Send,
+    R: Send,
+{
+    if items.len() <= 1 {
+        return items.into_iter().map(worker).collect();
+    }
+
+    let workers = available_parallelism().min(items.len());
+    let queue = Mutex::new(items.into_iter().enumerate().collect::<Vec<_>>());
+    let results = Mutex::new(Vec::with_capacity(queue.lock().unwrap().len()));
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let next = queue.lock().unwrap().pop();
+
+                    let Some((index, item)) = next else {
+                        break;
+                    };
+
+                    let result = worker(item);
+                    results.lock().unwrap().push((index, result));
+                }
+            });
+        }
+    });
+
+    let mut results = results.into_inner().unwrap();
+    results.sort_unstable_by_key(|(index, _)| *index);
+
+    results.into_iter().map(|(_, result)| result).collect()
 }
 
 /// Verify that Zeen compiler and git is installed
