@@ -67,6 +67,8 @@ struct JobResult {
 }
 
 pub fn cmd_test(manifest: &Manifest, root: &Path, silent: bool) {
+    let started = std::time::Instant::now();
+
     let _ = cmd_check(manifest, root, true, false);
 
     let found = crate::tests::discover_tests(root);
@@ -105,6 +107,8 @@ pub fn cmd_test(manifest: &Manifest, root: &Path, silent: bool) {
             ))
         });
 
+        cli::println_info("Compiling", format!("{} test binaries", jobs.len()));
+
         let compiled = parallel_map(jobs.clone(), |job| {
             compile_job(&job, &root, &lockfile, &cache_dir)
         });
@@ -133,7 +137,6 @@ pub fn cmd_test(manifest: &Manifest, root: &Path, silent: bool) {
         fsio::write(&cache_dir.join(CACHE_MARKER), &project_fingerprint);
     }
 
-    let total_started = std::time::Instant::now();
     let results = parallel_map(jobs, |job| run_job(&job));
 
     report_results(&results, silent);
@@ -144,14 +147,11 @@ pub fn cmd_test(manifest: &Manifest, root: &Path, silent: bool) {
 
     if failed == 0 {
         let message = if skipped == 0 {
-            format!(
-                "{passed} passed in {:.2}s",
-                total_started.elapsed().as_secs_f32()
-            )
+            format!("{passed} passed in {:.2}s", started.elapsed().as_secs_f32())
         } else {
             format!(
                 "{passed} passed, {skipped} skipped in {:.2}s",
-                total_started.elapsed().as_secs_f32()
+                started.elapsed().as_secs_f32()
             )
         };
 
@@ -165,7 +165,7 @@ pub fn cmd_test(manifest: &Manifest, root: &Path, silent: bool) {
         "\nTests",
         format!(
             "{passed} passed, {failed} failed, {skipped} skipped in {:.2}s",
-            total_started.elapsed().as_secs_f32()
+            started.elapsed().as_secs_f32()
         ),
     );
 
