@@ -50,6 +50,9 @@ pub enum Commands {
     /// Clean build artifacts and caches
     Clean(CleanArgs),
 
+    #[command(about = "Format project sources with `zeen-fmt`")]
+    Fmt(FmtArgs),
+
     /// Check project config and the entry file
     #[command(
         long_about = "Check project config and the entry file. Pass `--all` to check every module in the project."
@@ -130,6 +133,12 @@ pub struct CleanArgs {
     /// Clean cached dependencies in global database (usually `~/.zora`)
     #[arg(long)]
     pub global: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct FmtArgs {
+    #[arg(long, help = "Check formatting without writing changes")]
+    pub check: bool,
 }
 
 #[derive(Debug, Args)]

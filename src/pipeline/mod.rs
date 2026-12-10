@@ -20,6 +20,7 @@ mod check;
 mod clean;
 mod deps;
 mod fingerprint;
+mod fmt;
 mod init;
 mod test_cmd;
 
@@ -27,10 +28,12 @@ pub use build::{cmd_build, cmd_run};
 pub use check::cmd_check;
 pub use clean::cmd_clean;
 pub use deps::{cmd_add, cmd_deps_map, cmd_remove, cmd_update};
+pub use fmt::cmd_fmt;
 pub use init::{cmd_init, cmd_new};
 pub use test_cmd::cmd_test;
 
 const COMPILER_COMMAND: &str = "zeen";
+const FORMATTER_COMMAND: &str = "zeen-fmt";
 const AVAILABLE_BUILD_FLAGS: &[&str] = &[];
 
 const SOURCE_DIRECTORY: &str = "src";
