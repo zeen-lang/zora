@@ -40,19 +40,15 @@ const SOURCE_DIRECTORY: &str = "src";
 const TYPE_BIN_ENTRY: &str = "main.zn";
 const TYPE_LIB_ENTRY: &str = "index.zn";
 
-const INIT_BIN_CODE: &str = r#"
-fn main() {
-    @println("Hello, Zeen!");
-    @println("2 + 2 = {}", 2 + 2);
+const INIT_BIN_CODE: &str = r#"fn main() {
+  @println("Hello, Zeen!");
+  @println("2 + 2 = {}", 2 + 2);
 }
-
 "#;
 
-const INIT_LIB_CODE: &str = r#"
-pub fn add_int(a: i32, b: i32) i32 {
-    a + b
+const INIT_LIB_CODE: &str = r#"pub fn add_int(a: i32, b: i32) i32 {
+  a + b
 }
-
 "#;
 
 const LIB_TYPE_DEFAULT: manifest::PackageType = manifest::PackageType::Static;
